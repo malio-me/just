@@ -1,3 +1,4 @@
+import {validNaturalRequirement} from './species.mjs';
 import {prepareGateTravel} from './dimensional-infrastructure.mjs';
 import {estateIntents} from './lifecycle.mjs';
 import {politicalIntents} from './politics.mjs';
@@ -13,7 +14,7 @@ const intents=['practice','demonstrate','awaken','rest','treat','interact','work
 export function validateWorldTarget(t){
  if(Object.hasOwn(t,'travel')){
   const r=t.travel;
-  if(!rec(r)||!id(r.to)||r.to===t.location||!uint(r.cost)||!uint(r.seconds)||!r.seconds||r.concealed!==undefined&&typeof r.concealed!=='boolean'||r.knowledge!==undefined&&!label(r.knowledge)||r.requires!==undefined&&!tags(r.requires)||['physical','healthCare','nativePractice','nativeChallenge','social','opportunity','profession','goods','organisation','political'].some(k=>Object.hasOwn(t,k)))throw Error('invalid travel route');
+  if(!rec(r)||!id(r.to)||r.to===t.location||!uint(r.cost)||!uint(r.seconds)||!r.seconds||r.concealed!==undefined&&typeof r.concealed!=='boolean'||r.knowledge!==undefined&&!label(r.knowledge)||r.requires!==undefined&&!tags(r.requires)||r.natural!==undefined&&(!tags(r.natural)||!r.natural.length||!r.natural.every(validNaturalRequirement))||['physical','healthCare','nativePractice','nativeChallenge','social','opportunity','profession','goods','organisation','political'].some(k=>Object.hasOwn(t,k)))throw Error('invalid travel route');
  }
  if(Object.hasOwn(t,'opportunity')){
   const o=t.opportunity;
@@ -36,7 +37,7 @@ export {prepareTravel};
 // Every executed leg is independently checked again; no speculative movement.
 export function routeToward(s,a,destination){
  if(a.location===destination)return [];
- const actorId=Object.keys(s.actors).find(k=>s.actors[k]===a);const routes=Object.entries(s.targets).filter(([,t])=>t.travel&&t.travel.cost<=a.mana&&!prepareTravel(a,t).reason&&(!t.dimensionalGateAccess||actorId&&a.location===t.location&&!prepareGateTravel(s,actorId,t)?.reason));
+ const actorId=Object.keys(s.actors).find(k=>s.actors[k]===a);const routes=Object.entries(s.targets).filter(([,t])=>t.travel&&(!t.beastUtility||t.beastUtility.actor===actorId)&&(!t.wildlifeInstinct||t.wildlifeInstinct.actor===actorId)&&t.travel.cost<=a.mana&&!prepareTravel(a,t).reason&&(!t.dimensionalGateAccess||actorId&&a.location===t.location&&!prepareGateTravel(s,actorId,t)?.reason));
  const dist=new Map([[destination,0]]);
  for(let i=0;i<routes.length;i++){
   let changed=false;

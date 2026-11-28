@@ -1,0 +1,42 @@
+import {racialProfile,validSubtype} from './species.mjs';
+import {houseHeritages} from './starting-world-heritage.mjs';
+import {transmitNewDescendants} from './families.mjs';
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const origins=['commoner','prospective-scholar','noble-descendant'];
+const disciplines=['none','arcane','runic','soul','dimensional','transmutation','covenant','martial','mysticism'];
+function drawGrade(s){let x;do{s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;x=s.rng;}while(x>=4294967000);let n=x%1000;for(const [grade,weight] of [['F',400],['E',250],['D',150],['C',100],['B',60],['A',30],['S',9],['SS',1]]){if(n<weight)return grade;n-=weight;}}
+export function validateCreation(creation,region,age,regions){
+ if(creation===undefined)return;
+ if(!rec(creation)||Object.keys(creation).some(k=>!['origin','house','discipline','persona','race','subtype'].includes(k))||creation.race!==undefined&&!racialProfile(creation.race)||creation.subtype!==undefined&&!validSubtype(creation.race,creation.subtype)||!origins.includes(creation.origin)||creation.discipline!==undefined&&!disciplines.includes(creation.discipline))throw Error('invalid character creation');
+ if(creation.origin==='noble-descendant'){
+  if(creation.race!==undefined&&creation.race!=='human'||!regions.find(r=>r.id===region)?.houses.some(h=>'house-'+h[0]===creation.house)||age>27)throw Error('invalid starting lineage or parental age');
+ }else if(own(creation,'house'))throw Error('family requires noble origin');
+}
+export function initializeCharacter(s,creation,region,age,register){
+ if(!creation)return s;
+ const a=s.actors.a,origin=creation.origin,house=creation.house,slug=house?.slice(6),parent=slug?slug+'-head':null,place=parent?s.actors[parent].location:a.location,heritage=slug?houseHeritages[slug]:null,discipline=creation.discipline??heritage?.system??'none';
+ const bio='fact-player-origin',person='person-player',description=origin==='noble-descendant'?a.living.name+' is a recognised younger child of '+s.actors[parent].living.name+' of '+s.world.entities[house].name+'. Family descent confers no appointed office, licence or achieved cultivation rank.':origin==='prospective-scholar'?a.living.name+' arrives in '+s.world.entities[place].name+' seeking an education. Admission and training must be earned.':a.living.name+' begins as an ordinary resident of '+s.world.entities[place].name+'.';
+ const entity={kind:'person',name:a.living.name,summary:description,links:[{kind:'actor',id:'a'},{kind:'entity',id:place},...(house?[{kind:'entity',id:house}]:[])]};
+ const batch={entities:{[person]:entity},facts:{[bio]:{entityId:person,text:description,kind:'fact',discovery:'narrative'}}};
+ if(parent){batch.kinship={a:{houses:[house],parents:[parent],birthOrder:1+Math.max(0,...Object.values(s.kinship).filter(k=>k.parents.includes(parent)).map(k=>k.birthOrder)),legitimacy:'recognised',fact:bio}};}
+ if(creation.persona!==undefined)batch.personas={a:{profile:creation.persona,historyFacts:[bio]}};
+ if(discipline==='arcane')batch.arcaneEnroll={a:{law:'foundation-arcane',talent:{group:'arcane',disciplines:['arcane']}}};
+ for(const system of ['dimensional','transmutation','covenant'])if(discipline===system)batch[system+'Enroll']={a:{law:'foundation-'+system,talent:{group:system,disciplines:[system]}}};
+ if(discipline==='covenant')batch.targets={'root-offer-player-song':{location:'elaris-capital',progress:0,covenant:{law:'foundation-covenant',kind:'offer-communion',seconds:30,dc:1,subject:'a',fact:'fact-root-echo-observance'}}};
+ if(discipline==='martial')batch.martialEnroll={a:{law:'foundation-martial',talent:{group:'martial',disciplines:['martial']}}};
+ if(discipline==='soul')batch.soulEnroll={a:{law:'foundation-soul',talent:{group:'soul',disciplines:['soul']}}};
+ if(discipline==='mysticism'){
+  batch.mysticismEnroll={a:{law:'foundation-mysticism',talent:{group:'sacred',disciplines:['mysticism']}}};
+  batch.targets={};for(const slug of ['hearth','stars','tides'])batch.targets[slug+'-answer-player']={location:'divine-heavens',progress:0,mysticism:{law:'foundation-mysticism',kind:'answer',seconds:30,dc:1,site:'sacred-site-'+slug,subject:'a'}};
+ }
+ if(discipline==='runic')batch.runicEnroll={a:{law:'foundation-runic',talent:drawGrade(s)}};
+ s=register(s,batch,'player-origin');
+ if(discipline==='mysticism')for(const slug of ['hearth','stars','tides'])s.actors['deity-'+slug].agency.goals.push({id:'answer-player',intent:'cultivate-mysticism',targetId:slug+'-answer-player',motive:'social',priority:100,repeat:true,done:false,cooldown:30});
+ if(discipline==='covenant')s.actors['root-echo'].agency.goals.push({id:'share-player-song',intent:'cultivate-covenant',targetId:'root-offer-player-song',motive:'social',priority:81,repeat:true,done:false,cooldown:30});
+ // The player already exists as the constructor's fixture actor. Invoke the
+ // very same parent-first transmission routine exactly once at genesis.
+ if(parent)transmitNewDescendants(s,['a']);
+ s.actors.a.location=place;
+ const facts=[bio,...(parent?[s.kinship[parent].fact,'fact-'+house]:[])];
+ return {state:s,facts};
+}
